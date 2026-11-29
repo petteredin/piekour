@@ -1236,7 +1236,7 @@ function drawHUD() {
   if (keysHeld > 0) { drawKey(VW / 2 + 60, 19, 0.8); txt('x' + keysHeld, VW / 2 + 74, 19, 15, 'left', '#ffd25a'); }
   txt(`Deaths ${deaths}`, VW - OX - 120, 19, 15, 'right', '#ffb3b3');
   txt(fmtTime(timer), VW - OX - 18, 19, 15, 'right', '#bff3ff');
-  if (muted) txt('MUTED', VW - OX - 18, 44, 11, 'right', '#ddd');
+  if (muted) txt('MUTED', VW - OX - 18, touchMode ? 96 : 44, 11, 'right', '#ddd');
 }
 
 function overlay(a) { ctx.fillStyle = `rgba(10,4,10,${a})`; ctx.fillRect(0, 0, VW, VH); }
@@ -1322,14 +1322,17 @@ function renderScene() {
   }
   if (hintT > 0) {
     ctx.globalAlpha = Math.min(1, hintT / 60);
-    ctx.fillStyle = 'rgba(20,8,16,0.6)'; rrect(VW / 2 - 330, VH - 44, 660, 30, 10); ctx.fill();
-    txt((touchMode && ROOMS[roomIdx].touchHint) || ROOMS[roomIdx].hint, VW / 2, VH - 29, 15, 'center', '#fff');
+    // on a touch screen the bottom edge belongs to the buttons, so hints sit higher
+    const hy = touchMode ? 132 : VH - 29;
+    ctx.fillStyle = 'rgba(20,8,16,0.6)'; rrect(VW / 2 - 330, hy - 15, 660, 30, 10); ctx.fill();
+    txt((touchMode && ROOMS[roomIdx].touchHint) || ROOMS[roomIdx].hint, VW / 2, hy, 15, 'center', '#fff');
     ctx.globalAlpha = 1;
   }
   if (msg) {
     ctx.globalAlpha = Math.min(1, msg.t / 30);
-    ctx.fillStyle = 'rgba(80,10,20,0.75)'; rrect(VW / 2 - 300, VH - 82, 600, 30, 10); ctx.fill();
-    txt(msg.text, VW / 2, VH - 67, 15, 'center', '#ffd0d0');
+    const my = touchMode ? 170 : VH - 67;
+    ctx.fillStyle = 'rgba(80,10,20,0.75)'; rrect(VW / 2 - 300, my - 15, 600, 30, 10); ctx.fill();
+    txt(msg.text, VW / 2, my, 15, 'center', '#ffd0d0');
     ctx.globalAlpha = 1;
   }
   if (state === 'fade') overlay(stateT < 15 ? stateT / 15 : (30 - stateT) / 15);
