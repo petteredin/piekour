@@ -113,6 +113,10 @@ describe('frontend', () => {
     assert.match(html, /<canvas\s+id="game"[^>]*tabindex="0"/);
   });
 
+  it('switches the game’s fullscreen off (the app window is the game)', () => {
+    assert.match(html, /<canvas\s+id="game"[^>]*data-fullscreen="off"/);
+  });
+
   it('bundles exactly the frontend and the game', () => {
     const out = prepare(mkdtempSync(join(tmpdir(), 'piekour-')));
     assert.deepEqual(readdirSync(out).sort(), ['boot.js', 'game.js', 'index.html', 'style.css']);

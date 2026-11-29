@@ -17,18 +17,64 @@ function noopCtx() {
   return proxy;
 }
 
-export function loadGame(storage = {}) {
+/**
+ * Options: `storage` (local storage contents), `fullscreenApi` (whether the
+ * browser supports element fullscreen; iPhone Safari does not), `rect` (the
+ * canvas's on-screen box), `pageButtons` (elements with data-game-fullscreen),
+ * `dataset` (the canvas's data attributes).
+ */
+export function loadGame(storage = {}, opts = {}) {
   const store = new Map(Object.entries(storage));
   const errors = [];
   const listeners = [];
+  const handlers = {};
+  const classes = new Set();
+  const calls = [];
+  const rect = opts.rect ?? { left: 0, top: 0, width: 960, height: 540 };
+  const doc = {
+    fullscreenElement: null,
+    fullscreenEnabled: opts.fullscreenApi ?? true,
+    exitFullscreen: () => {
+      calls.push('exitFullscreen');
+      doc.fullscreenElement = null;
+      return Promise.resolve();
+    },
+  };
   const canvas = {
     getContext: () => noopCtx(),
-    addEventListener: (type) => listeners.push({ target: 'canvas', type }),
+    addEventListener: (type, fn) => {
+      listeners.push({ target: 'canvas', type });
+      (handlers[type] ??= []).push(fn);
+    },
     focus() {},
+    getBoundingClientRect: () => rect,
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+      toggle: (c, on) => ((on ?? !classes.has(c)) ? classes.add(c) : classes.delete(c)),
+    },
+    dataset: opts.dataset ?? {},
+    setPointerCapture() {},
   };
+  if (opts.fullscreenApi ?? true) {
+    canvas.requestFullscreen = () => {
+      calls.push('requestFullscreen');
+      doc.fullscreenElement = canvas;
+      return Promise.resolve();
+    };
+  }
+  const pageButtons = (opts.pageButtons ?? []).map(() => {
+    const b = { handlers: {} };
+    b.addEventListener = (type, fn) => (b.handlers[type] = fn);
+    return b;
+  });
+  doc.getElementById = (id) => (id === 'game' ? canvas : null);
+  doc.querySelectorAll = (sel) => (sel === '[data-game-fullscreen]' ? pageButtons : []);
+  doc.addEventListener = () => {};
   const sandbox = {
     console: { log() {}, warn() {}, error: (...a) => errors.push(a.join(' ')) },
-    document: { getElementById: (id) => (id === 'game' ? canvas : null) },
+    document: doc,
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
@@ -40,5 +86,23 @@ export function loadGame(storage = {}) {
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
   vm.runInContext(gameSource, ctx, { filename: 'game.js' });
-  return { eval: (src) => vm.runInContext(src, ctx), store, errors, listeners };
+  const fire = (type, e) => {
+    for (const fn of handlers[type] ?? []) fn({ preventDefault() {}, ...e });
+  };
+  /** Pointer helpers in canvas coordinates (960x540), for the default rect. */
+  const pointer = (type, x, y, id = 1, pointerType = 'touch') =>
+    fire(type, { clientX: x, clientY: y, pointerId: id, pointerType });
+  return {
+    eval: (src) => vm.runInContext(src, ctx),
+    store,
+    errors,
+    listeners,
+    fire,
+    pointer,
+    canvas,
+    classes,
+    calls,
+    doc,
+    pageButtons,
+  };
 }
