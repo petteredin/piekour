@@ -282,3 +282,65 @@ describe('fullscreen', () => {
     assert.equal(g.eval("TOUCH_BUTTONS.some(b => b.id === 'fullscreen' && b.visible())"), false);
   });
 });
+
+describe('fullscreen on a phone without the Fullscreen API (iPhone)', () => {
+  const phone = (w, h) => loadGame({}, { fullscreenApi: false, viewport: { w, h } });
+
+  it('fills the screen sideways when the phone is held upright, and locks page scrolling', () => {
+    const g = phone(390, 844);
+    g.fire('keydown', { code: 'KeyF' });
+    assert.equal(g.classes.has('game-fullscreen'), true);
+    assert.equal(g.classes.has('game-rotated'), true);
+    assert.equal(g.htmlClasses.has('game-fullscreen-open'), true);
+  });
+
+  it('does not rotate when the phone is already sideways', () => {
+    const g = phone(844, 390);
+    g.fire('keydown', { code: 'KeyF' });
+    assert.equal(g.classes.has('game-rotated'), false);
+    assert.equal(g.htmlClasses.has('game-fullscreen-open'), true);
+  });
+
+  it('follows the phone when it is turned', () => {
+    const g = phone(390, 844);
+    g.fire('keydown', { code: 'KeyF' });
+    g.eval('window.innerWidth = 844; window.innerHeight = 390; syncFullscreenLayout();');
+    assert.equal(g.classes.has('game-rotated'), false);
+  });
+
+  it('restores the page when leaving fullscreen', () => {
+    const g = phone(390, 844);
+    g.fire('keydown', { code: 'KeyF' });
+    g.fire('keyup', { code: 'KeyF' });
+    g.fire('keydown', { code: 'KeyF' });
+    assert.equal(g.classes.has('game-fullscreen'), false);
+    assert.equal(g.classes.has('game-rotated'), false);
+    assert.equal(g.htmlClasses.has('game-fullscreen-open'), false);
+  });
+
+  it('never rotates when the real Fullscreen API is used (Android locks landscape instead)', () => {
+    const g = loadGame({}, { viewport: { w: 390, h: 844 } });
+    g.fire('keydown', { code: 'KeyF' });
+    assert.equal(g.classes.has('game-rotated'), false);
+  });
+
+  it('maps touches on the rotated game to the right place', () => {
+    // The rotated canvas's bounding box is the whole upright screen.
+    const rect = { left: 0, top: 0, width: 390, height: 844 };
+    const g = loadGame({}, { fullscreenApi: false, viewport: { w: 390, h: 844 }, rect });
+    g.eval("startChapter(0); beginChapterPlay(); state = 'play'; stateT = 30;");
+    g.fire('keydown', { code: 'KeyF' });
+    // Where a game point appears on screen after rotate(90deg) about the centre.
+    const w = rect.height, h = rect.width, s = Math.min(w / 960, h / 540);
+    const client = (px, py) => {
+      const lx = (w - 960 * s) / 2 + px * s - w / 2;
+      const ly = (h - 540 * s) / 2 + py * s - h / 2;
+      return { x: rect.width / 2 - ly, y: rect.height / 2 + lx };
+    };
+    const j = g.eval('JOYSTICK');
+    const c = client(j.x + j.r * 0.5, j.y);
+    g.pointer('pointerdown', c.x, c.y, 1);
+    assert.equal(g.eval("keys['ArrowRight']"), true);
+    assert.equal(g.eval("!!keys['ArrowLeft']"), false);
+  });
+});

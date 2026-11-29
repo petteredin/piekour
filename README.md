@@ -7,7 +7,7 @@ bakery. The game is a single JavaScript file that draws on a canvas and makes it
 Audio. It has no dependencies, no sign-in and no network requests. Best times and unlocked
 chapters are kept only in local storage.
 
-Status: **prototype**. The desktop apps are **not code-signed** yet.
+Status: **prototype**. This is a **demo with three levels**; the full game is coming soon. The desktop apps are **not code-signed** yet.
 
 ## Play
 
@@ -50,7 +50,10 @@ focus, so it can sit inside a normal web page. Host page contract:
 
 - Give the canvas `touch-action: none` so touches play instead of scrolling.
 - Fullscreen uses the browser API where it exists. Elsewhere (iPhone Safari) the game adds the
-  class `game-fullscreen` to the canvas; style it to fill the viewport.
+  class `game-fullscreen` to the canvas; style it to fill the viewport. While the phone is held
+  upright it also adds `game-rotated` (turn the canvas 90° about its centre so it uses the whole
+  screen; touches are mapped back), and it adds `game-fullscreen-open` to `<html>` so the page
+  can stop scrolling underneath.
 - Any element with `data-game-fullscreen` toggles fullscreen on click.
 - `data-fullscreen="off"` on the canvas hides the fullscreen button (the desktop app uses this).
 
