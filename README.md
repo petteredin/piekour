@@ -29,8 +29,8 @@ Controls: arrow keys or A/D to move, Space/W/Z/Up to jump, Shift/X to run, Down/
 R to reset the room, P or Esc to pause (Q while paused returns to the title), M to mute, F for
 fullscreen.
 
-On a phone or tablet the game draws its own buttons after the first touch: arrows to move
-(double-tap to run), a big jump button, a lever button, and reset, pause and fullscreen in the
+On a phone or tablet the game draws its own controls after the first touch: a joystick bottom
+left to move (push it all the way to run), a big jump button, a lever button, and reset, pause and fullscreen in the
 top corner. Menus take taps. Play with the phone sideways.
 
 ## Repository

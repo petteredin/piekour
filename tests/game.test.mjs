@@ -110,48 +110,86 @@ describe('touch controls', () => {
     assert.equal(g.eval('touchMode'), true);
   });
 
-  it('holds a direction while the finger is on its button, and releases it', () => {
+  // The joystick: a fixed base bottom left (JOYSTICK in game.js). Pushing the
+  // knob sideways walks; pushing it far runs.
+  const joy = (g) => g.eval('JOYSTICK');
+  // JSON round trip: arrays from the vm context are from another realm.
+  const keysNow = (g) =>
+    JSON.parse(
+      g.eval("JSON.stringify([!!keys['ArrowLeft'], !!keys['ArrowRight'], !!keys['ShiftLeft']])"),
+    );
+
+  it('replaces the arrow buttons with a joystick', () => {
     const g = loadGame();
-    play(g);
-    const right = at(g, 'right');
-    g.pointer('pointerdown', right.x, right.y, 7);
-    assert.equal(g.eval("keys['ArrowRight']"), true);
-    g.pointer('pointerup', right.x, right.y, 7);
-    assert.equal(g.eval("keys['ArrowRight']"), false);
+    assert.equal(at(g, 'left'), undefined);
+    assert.equal(at(g, 'right'), undefined);
+    assert.ok(joy(g).r > 0);
   });
 
-  it('slides from one direction to the other without lifting the finger', () => {
+  it('walks while the knob is pushed sideways and stops when released', () => {
     const g = loadGame();
     play(g);
-    const left = at(g, 'left');
-    const right = at(g, 'right');
-    g.pointer('pointerdown', left.x, left.y, 3);
-    g.pointer('pointermove', right.x, right.y, 3);
-    assert.equal(g.eval("keys['ArrowLeft']"), false);
-    assert.equal(g.eval("keys['ArrowRight']"), true);
-    g.pointer('pointercancel', right.x, right.y, 3);
-    assert.equal(g.eval("keys['ArrowRight']"), false);
+    const j = joy(g);
+    g.pointer('pointerdown', j.x + j.r * 0.5, j.y, 1);
+    assert.deepEqual(keysNow(g), [false, true, false]);
+    g.pointer('pointerup', j.x + j.r * 0.5, j.y, 1);
+    assert.deepEqual(keysNow(g), [false, false, false]);
   });
 
-  it('runs after a double-tap on a direction', () => {
+  it('has a dead zone in the middle and ignores up and down', () => {
     const g = loadGame();
     play(g);
-    const right = at(g, 'right');
-    g.pointer('pointerdown', right.x, right.y, 1);
-    assert.equal(g.eval("!!keys['ShiftLeft']"), false);
-    g.pointer('pointerup', right.x, right.y, 1);
-    g.pointer('pointerdown', right.x, right.y, 2);
-    assert.equal(g.eval("keys['ShiftLeft']"), true);
-    g.pointer('pointerup', right.x, right.y, 2);
-    assert.equal(g.eval("keys['ShiftLeft']"), false);
+    const j = joy(g);
+    g.pointer('pointerdown', j.x + j.r * 0.1, j.y, 1);
+    assert.deepEqual(keysNow(g), [false, false, false]);
+    g.pointer('pointermove', j.x + j.r * 0.1, j.y - j.r, 1);
+    assert.deepEqual(keysNow(g), [false, false, false]);
+  });
+
+  it('runs when pushed to the edge, and turns without lifting the finger', () => {
+    const g = loadGame();
+    play(g);
+    const j = joy(g);
+    g.pointer('pointerdown', j.x + j.r * 0.5, j.y, 4);
+    g.pointer('pointermove', j.x + j.r * 0.95, j.y, 4);
+    assert.deepEqual(keysNow(g), [false, true, true]);
+    g.pointer('pointermove', j.x - j.r * 0.5, j.y, 4);
+    assert.deepEqual(keysNow(g), [true, false, false]);
+    g.pointer('pointercancel', j.x - j.r * 0.5, j.y, 4);
+    assert.deepEqual(keysNow(g), [false, false, false]);
+  });
+
+  it('keeps steering when the finger slides outside the base', () => {
+    const g = loadGame();
+    play(g);
+    const j = joy(g);
+    g.pointer('pointerdown', j.x, j.y, 2);
+    g.pointer('pointermove', j.x + j.r * 3, j.y + j.r, 2);
+    assert.deepEqual(keysNow(g), [false, true, true]);
+    assert.ok(g.eval('Math.hypot(joy.dx, joy.dy)') <= j.r + 0.001, 'knob stays on the base');
+  });
+
+  it('grabs the joystick from anywhere in the lower left corner', () => {
+    const g = loadGame();
+    play(g);
+    const j = joy(g);
+    g.pointer('pointerdown', j.x - j.r * 1.2, j.y + 10, 1);
+    assert.deepEqual(keysNow(g), [true, false, true]);
+  });
+
+  it('hides the joystick outside play and for mouse users', () => {
+    const g = loadGame();
+    const j = joy(g);
+    g.pointer('pointerdown', j.x + j.r * 0.5, j.y, 1);
+    assert.deepEqual(keysNow(g), [false, false, false]);
   });
 
   it('moves and jumps at the same time with two fingers', () => {
     const g = loadGame();
     play(g);
-    const right = at(g, 'right');
+    const j = joy(g);
     const jump = at(g, 'jump');
-    g.pointer('pointerdown', right.x, right.y, 1);
+    g.pointer('pointerdown', j.x + j.r * 0.5, j.y, 1);
     g.pointer('pointerdown', jump.x, jump.y, 2);
     assert.equal(g.eval("keys['ArrowRight']"), true);
     assert.equal(g.eval('player.jumpBuf'), 8);
@@ -175,8 +213,8 @@ describe('touch controls', () => {
     // A 1920x1200 fullscreen box: the 16:9 picture is 1920x1080, 60 px bars.
     const g = loadGame({}, { rect: { left: 0, top: 0, width: 1920, height: 1200 } });
     play(g);
-    const right = at(g, 'right');
-    g.pointer('pointerdown', right.x * 2, right.y * 2 + 60, 1);
+    const j = joy(g);
+    g.pointer('pointerdown', (j.x + j.r * 0.5) * 2, j.y * 2 + 60, 1);
     assert.equal(g.eval("keys['ArrowRight']"), true);
   });
 });
