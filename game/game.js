@@ -33,7 +33,7 @@ const THEMES = [
   { base: '#7a2e24', speck: '#5e221b', top: '#c4593d', lip: '#d8724f', shine: '#f0a07a' },
 ];
 const CH1_ROOMS = [
-  { name: 'Crust Hollow', pal: 0, hint: 'Arrows / A D to move, Space to jump. Head right!', map: [
+  { name: 'Crust Hollow', pal: 0, hint: 'Arrows / A D to move, Space to jump. Head right!', touchHint: 'Use the arrow buttons to move and the big button to jump. Head right!', map: [
     '##########################',
     '#........................#',
     '#........................#',
@@ -84,7 +84,7 @@ const CH1_ROOMS = [
     '##########################',
     '##########################',
   ] },
-  { name: 'Lever Loft', pal: 1, hint: 'Press Down (or E) at a lever to flip it.', map: [
+  { name: 'Lever Loft', pal: 1, hint: 'Press Down (or E) at a lever to flip it.', touchHint: 'Stand at a lever and tap the small down button to flip it.', map: [
     '##########################',
     '#........................#',
     '#........................#',
@@ -387,10 +387,12 @@ cv.addEventListener('keydown', e => {
   keys[e.code] = true;
 });
 cv.addEventListener('keyup', e => { keys[e.code] = false; });
-cv.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'play') state = 'pause'; });
+cv.addEventListener('blur', () => { for (const k in keys) keys[k] = false; pointers.clear(); if (state === 'play') state = 'pause'; });
 
 function onPress(code) {
   if (code === 'KeyM') { muted = !muted; return; }
+  if (code === 'KeyF') { toggleFullscreen(); return; }
+  if (code === 'Escape' && cv.classList.contains(FS_CLASS)) cv.classList.remove(FS_CLASS);
   const ok = code === 'Enter' || code === 'Space';
   if (state === 'title') {
     if (code === 'ArrowLeft' || code === 'KeyA') { titleSel = (titleSel + CHAPTERS.length - 1) % CHAPTERS.length; SFX.select(); }
@@ -410,6 +412,111 @@ function onPress(code) {
   if (USE.includes(code)) interact();
   if (code === 'KeyR') resetRoom();
 }
+
+/* ---------------- Touch, pointer and fullscreen ----------------
+  On a touch screen the game draws its own buttons on the canvas (shown after
+  the first touch). Menus also take taps and mouse clicks. Fullscreen uses the
+  browser API where it exists and otherwise the class `game-fullscreen`, which
+  the host page styles to fill the window (iPhone Safari has no element
+  fullscreen). A host can switch fullscreen off with data-fullscreen="off".
+*/
+const FS_CLASS = 'game-fullscreen';
+let touchMode = false;
+const fullscreenAllowed = () => !(cv.dataset && cv.dataset.fullscreen === 'off');
+const inPlay = () => state === 'play' && touchMode;
+// hold: the key stays down while the finger is on the button.
+const TOUCH_BUTTONS = [
+  { id: 'left', x: 78, y: 466, r: 46, key: 'ArrowLeft', hold: true, visible: inPlay },
+  { id: 'right', x: 188, y: 466, r: 46, key: 'ArrowRight', hold: true, visible: inPlay },
+  { id: 'use', x: 760, y: 488, r: 34, key: 'ArrowDown', hold: true, visible: inPlay },
+  { id: 'jump', x: 874, y: 456, r: 54, key: 'Space', hold: true, visible: inPlay },
+  { id: 'reset', x: 820, y: 64, r: 20, key: 'KeyR', visible: inPlay },
+  { id: 'pause', x: 870, y: 64, r: 20, key: 'KeyP', visible: inPlay },
+  { id: 'fullscreen', x: 920, y: 64, r: 20, action: () => toggleFullscreen(), visible: fullscreenAllowed },
+];
+const PAUSE_TITLE_BUTTON = { x: VW / 2 - 90, y: VH / 2 + 86, w: 180, h: 44 };
+const pointers = new Map(); // pointerId -> held key (or null)
+
+function isFullscreen() { return document.fullscreenElement === cv || cv.classList.contains(FS_CLASS); }
+function toggleFullscreen() {
+  if (!fullscreenAllowed()) return;
+  if (isFullscreen()) {
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    cv.classList.remove(FS_CLASS);
+  } else if (cv.requestFullscreen && document.fullscreenEnabled) {
+    cv.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      // Phones play best sideways; ignored where the browser does not allow it.
+      try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch { /* no orientation lock */ }
+    }).catch(() => cv.classList.add(FS_CLASS));
+  } else cv.classList.add(FS_CLASS);
+  cv.focus();
+}
+for (const b of document.querySelectorAll('[data-game-fullscreen]')) b.addEventListener('click', toggleFullscreen);
+
+// Client coordinates to canvas coordinates, allowing for scaling and for the
+// letterbox bars of object-fit: contain in fullscreen.
+function toGame(e) {
+  const r = cv.getBoundingClientRect();
+  const s = Math.min(r.width / VW, r.height / VH) || 1;
+  return { x: (e.clientX - r.left - (r.width - VW * s) / 2) / s, y: (e.clientY - r.top - (r.height - VH * s) / 2) / s };
+}
+const buttonAt = (p, holdOnly) => TOUCH_BUTTONS.find(b => (!holdOnly || b.hold) && b.visible() && Math.hypot(p.x - b.x, p.y - b.y) <= b.r * 1.25);
+const inRect = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
+// Double-tapping a direction runs (the touch version of holding Shift).
+let lastDirUp = { key: null, frame: -99 };
+const RUN_KEY = 'ShiftLeft';
+function keyDown(code) {
+  if (!keys[code]) onPress(code);
+  keys[code] = true;
+  if ((code === 'ArrowLeft' || code === 'ArrowRight') && lastDirUp.key === code && frame - lastDirUp.frame <= 18) keys[RUN_KEY] = true;
+}
+function keyUp(code) {
+  if (!code) return;
+  keys[code] = false;
+  if (code === 'ArrowLeft' || code === 'ArrowRight') { keys[RUN_KEY] = false; lastDirUp = { key: code, frame }; }
+}
+
+function chapterCard(i) {
+  const cw = 250, gap = 18, x0 = VW / 2 - (cw * 3 + gap * 2) / 2;
+  return { x: x0 + i * (cw + gap), y: 300, w: cw, h: 84 };
+}
+
+function onTap(p) {
+  if (state === 'title') {
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      if (!inRect(p, chapterCard(i))) continue;
+      titleSel = i;
+      if (i < unlocked) startChapter(i); else SFX.bump();
+      return;
+    }
+  } else if (state === 'pause') {
+    if (inRect(p, PAUSE_TITLE_BUTTON)) { state = 'title'; titleSel = chap; } else state = 'play';
+  } else if (state === 'intro' || state === 'clear') onPress('Enter');
+}
+
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') touchMode = true;
+  e.preventDefault();
+  initAudio();
+  cv.focus();
+  try { cv.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+  const p = toGame(e), b = buttonAt(p, false);
+  if (b && b.action) { b.action(); return; }
+  if (b) { if (b.hold) { pointers.set(e.pointerId, b.key); keyDown(b.key); } else onPress(b.key); return; }
+  pointers.set(e.pointerId, null);
+  onTap(p);
+});
+cv.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  const b = buttonAt(toGame(e), true), held = pointers.get(e.pointerId), next = b ? b.key : null;
+  if (next === held) return;
+  keyUp(held); pointers.set(e.pointerId, next);
+  if (next) keyDown(next);
+});
+function pointerEnd(e) { keyUp(pointers.get(e.pointerId)); pointers.delete(e.pointerId); }
+cv.addEventListener('pointerup', pointerEnd);
+cv.addEventListener('pointercancel', pointerEnd);
+cv.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------------- State ---------------- */
 let state = 'title', stateT = 0, frame = 0;
@@ -665,7 +772,7 @@ function updateCrates() {
   }
   if (room.crates.some(c => c.lost)) {
     room.crates = room.crates.filter(c => !c.lost);
-    msg = { text: 'A crate fell away! Press R to reset this room.', t: 360 };
+    msg = { text: touchMode ? 'A crate fell away! Tap the reset button to try again.' : 'A crate fell away! Press R to reset this room.', t: 360 };
   }
 }
 
@@ -1153,6 +1260,12 @@ function drawTitle() {
     const b = getBest(i);
     txt(open ? (b !== null ? 'Best ' + fmtTime(b) : 'Not cleared yet') : `Clear Chapter ${i} first`, x + cw / 2, y + 67, 12, 'center', open ? '#bff3ff' : '#8a8090');
   });
+  if (touchMode) {
+    if (Math.floor(frame / 30) % 2 === 0) txt('Tap a chapter to play', VW / 2, 412, 18, 'center');
+    txt('Hold the arrow buttons to move, the big button to jump. Double-tap an arrow to run.', VW / 2, 450, 14, 'center', '#ffe7c4');
+    txt('Turn your phone sideways. The corner button switches fullscreen.', VW / 2, 472, 14, 'center', '#ffe7c4');
+    return;
+  }
   if (Math.floor(frame / 30) % 2 === 0) txt('← → choose a chapter, SPACE / ENTER to play', VW / 2, 412, 18, 'center');
   txt('Move: Arrows / A D    Jump: Space / W / Z    Run: Shift / X', VW / 2, 450, 14, 'center', '#ffe7c4');
   txt('Use lever: Down / S / E    Reset room: R    Pause: P (Q in pause = title)    Mute: M', VW / 2, 472, 14, 'center', '#ffe7c4');
@@ -1169,7 +1282,7 @@ function drawIntro() {
   ctx.save(); ctx.translate(VW / 2 - 36 * 1.4, 420); ctx.scale(1.4, 1.4);
   drawPlayer({ x: cam + 12, y: -30, w: 24, h: 30, vx: 2, onGround: true, face: 1, anim: frame * 0.25, sx: 1, sy: 1 });
   ctx.restore();
-  if (stateT > 60 && Math.floor(frame / 30) % 2 === 0) txt('Press SPACE to begin', VW / 2, 470, 16, 'center', '#aaa');
+  if (stateT > 60 && Math.floor(frame / 30) % 2 === 0) txt(touchMode ? 'Tap to begin' : 'Press SPACE to begin', VW / 2, 470, 16, 'center', '#aaa');
   ctx.globalAlpha = 1;
 }
 
@@ -1187,10 +1300,15 @@ function drawClear() {
   txt(`Time ${fmtTime(ci.time)}     Deaths ${deaths}     Blueberries ${collected.size}/${TOTAL_BERRIES}`, VW / 2, 265, 20, 'center');
   txt(ci.isBest ? 'New best time!' : 'Best ' + fmtTime(ci.best), VW / 2, 300, 16, 'center', ci.isBest ? '#9effa8' : '#bff3ff');
   if (stateT > 40 && Math.floor(frame / 30) % 2 === 0)
-    txt(last ? 'Press ENTER to return to the title' : `Press ENTER to start ${CHAPTERS[chap + 1].title}`, VW / 2, 380, 20, 'center');
+    txt(touchMode ? (last ? 'Tap to return to the title' : `Tap to start ${CHAPTERS[chap + 1].title}`) : (last ? 'Press ENTER to return to the title' : `Press ENTER to start ${CHAPTERS[chap + 1].title}`), VW / 2, 380, 20, 'center');
 }
 
 function render() {
+  renderScene();
+  drawControls();
+}
+
+function renderScene() {
   drawBG();
   drawRoom();
   if (state === 'title') { drawTitle(); return; }
@@ -1205,7 +1323,7 @@ function render() {
   if (hintT > 0) {
     ctx.globalAlpha = Math.min(1, hintT / 60);
     ctx.fillStyle = 'rgba(20,8,16,0.6)'; rrect(VW / 2 - 330, VH - 44, 660, 30, 10); ctx.fill();
-    txt(ROOMS[roomIdx].hint, VW / 2, VH - 29, 15, 'center', '#fff');
+    txt((touchMode && ROOMS[roomIdx].touchHint) || ROOMS[roomIdx].hint, VW / 2, VH - 29, 15, 'center', '#fff');
     ctx.globalAlpha = 1;
   }
   if (msg) {
@@ -1218,12 +1336,46 @@ function render() {
   if (state === 'dying' && stateT > 40) overlay((stateT - 40) / 20);
   if (state === 'pause') {
     overlay(0.55); txt('PAUSED', VW / 2, VH / 2, 56, 'center');
-    txt('P to resume    Q to quit to title', VW / 2, VH / 2 + 50, 18, 'center');
+    txt(touchMode ? 'Tap to resume' : 'P to resume    Q to quit to title', VW / 2, VH / 2 + 50, 18, 'center');
+    const q = PAUSE_TITLE_BUTTON;
+    ctx.fillStyle = 'rgba(255,210,90,0.2)'; rrect(q.x, q.y, q.w, q.h, 10); ctx.fill();
+    ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.stroke();
+    txt('Title screen', VW / 2, q.y + q.h / 2, 18, 'center', '#ffe7a8');
   }
   if (state === 'won') {
     overlay(Math.min(0.6, stateT / 100));
     txt(chap === CHAPTERS.length - 1 ? 'The pie made it home!' : 'Chapter complete!', VW / 2, VH / 2, 40, 'center', '#ffd25a');
   }
+}
+
+function drawControls() {
+  for (const b of TOUCH_BUTTONS) {
+    if (!b.visible()) continue;
+    const down = b.key && keys[b.key];
+    ctx.globalAlpha = down ? 0.75 : 0.45;
+    ctx.fillStyle = '#1b1020'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+    ctx.globalAlpha = down ? 1 : 0.8;
+    ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#fff3d6'; ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    const { x, y } = b, u = b.r * 0.42;
+    ctx.beginPath();
+    if (b.id === 'left') { ctx.moveTo(x + u * 0.7, y - u); ctx.lineTo(x - u, y); ctx.lineTo(x + u * 0.7, y + u); ctx.fill(); }
+    else if (b.id === 'right') { ctx.moveTo(x - u * 0.7, y - u); ctx.lineTo(x + u, y); ctx.lineTo(x - u * 0.7, y + u); ctx.fill(); }
+    else if (b.id === 'jump') { ctx.moveTo(x - u, y + u * 0.7); ctx.lineTo(x, y - u); ctx.lineTo(x + u, y + u * 0.7); ctx.fill(); }
+    else if (b.id === 'use') { ctx.moveTo(x - u, y - u * 0.6); ctx.lineTo(x + u, y - u * 0.6); ctx.lineTo(x, y + u); ctx.fill(); }
+    else if (b.id === 'pause') { ctx.fillRect(x - u * 0.8, y - u, u * 0.55, u * 2); ctx.fillRect(x + u * 0.25, y - u, u * 0.55, u * 2); }
+    else if (b.id === 'reset') { ctx.arc(x, y, u, -0.4, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y - u - 4); ctx.lineTo(x + 6, y - u); ctx.lineTo(x, y - u + 4); ctx.fill(); }
+    else if (b.id === 'fullscreen') {
+      const k = u * 0.5, out = isFullscreen() ? -1 : 1;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const cx = x + sx * u, cy = y + sy * u;
+        ctx.moveTo(cx - sx * k * (out > 0 ? 1 : 0), cy - sy * k * (out > 0 ? 0 : 1));
+        ctx.lineTo(cx, cy); ctx.lineTo(cx - sx * k * (out > 0 ? 0 : 1), cy - sy * k * (out > 0 ? 1 : 0));
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 /* ---------------- Loop ---------------- */

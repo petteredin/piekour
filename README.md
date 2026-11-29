@@ -26,7 +26,12 @@ Because the apps are unsigned, the operating system warns the first time:
   Security** and choose **Open Anyway**.
 
 Controls: arrow keys or A/D to move, Space/W/Z/Up to jump, Shift/X to run, Down/S/E for levers,
-R to reset the room, P or Esc to pause (Q while paused returns to the title), M to mute.
+R to reset the room, P or Esc to pause (Q while paused returns to the title), M to mute, F for
+fullscreen.
+
+On a phone or tablet the game draws its own buttons after the first touch: arrows to move
+(double-tap to run), a big jump button, a lever button, and reset, pause and fullscreen in the
+top corner. Menus take taps. Play with the phone sideways.
 
 ## Repository
 
@@ -41,7 +46,13 @@ R to reset the room, P or Esc to pause (Q while paused returns to the title), M 
 | `icon-source/`        | App icon source; `npx tauri icon icon-source/icon.png` regenerates icons. |
 
 The game draws into `<canvas id="game" tabindex="0">` and takes keys only while that canvas has
-focus, so it can sit inside a normal web page.
+focus, so it can sit inside a normal web page. Host page contract:
+
+- Give the canvas `touch-action: none` so touches play instead of scrolling.
+- Fullscreen uses the browser API where it exists. Elsewhere (iPhone Safari) the game adds the
+  class `game-fullscreen` to the canvas; style it to fill the viewport.
+- Any element with `data-game-fullscreen` toggles fullscreen on click.
+- `data-fullscreen="off"` on the canvas hides the fullscreen button (the desktop app uses this).
 
 ## Security
 

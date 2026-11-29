@@ -18,4 +18,7 @@ canvas {
   height: auto;
   aspect-ratio: 16 / 9;
   outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
