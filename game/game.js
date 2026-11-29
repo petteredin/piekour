@@ -392,7 +392,7 @@ cv.addEventListener('blur', () => { for (const k in keys) keys[k] = false; point
 function onPress(code) {
   if (code === 'KeyM') { muted = !muted; return; }
   if (code === 'KeyF') { toggleFullscreen(); return; }
-  if (code === 'Escape' && cv.classList.contains(FS_CLASS)) cv.classList.remove(FS_CLASS);
+  if (code === 'Escape' && cv.classList.contains(FS_CLASS)) fillWindow(false);
   const ok = code === 'Enter' || code === 'Space';
   if (state === 'title') {
     if (code === 'ArrowLeft' || code === 'KeyA') { titleSel = (titleSel + CHAPTERS.length - 1) % CHAPTERS.length; SFX.select(); }
@@ -458,28 +458,50 @@ function releaseJoystick() {
   keys.ArrowLeft = false; keys.ArrowRight = false; keys.ShiftLeft = false;
 }
 
+// Without the Fullscreen API (iPhone) the canvas fills the window instead
+// (.game-fullscreen) and the page under it stops scrolling (.game-fullscreen-open
+// on <html>). The screen orientation cannot be locked there, so while the phone
+// is held upright the game is turned sideways (.game-rotated) to use the whole
+// screen; turning the phone turns it back.
+const ROT_CLASS = 'game-rotated', OPEN_CLASS = 'game-fullscreen-open';
+function syncFullscreenLayout() {
+  const filling = cv.classList.contains(FS_CLASS);
+  const rotate = filling && window.innerHeight > window.innerWidth;
+  if (cv.classList.contains(ROT_CLASS) !== rotate) cv.classList.toggle(ROT_CLASS, rotate);
+  const root = document.documentElement;
+  if (root && root.classList.contains(OPEN_CLASS) !== filling) root.classList.toggle(OPEN_CLASS, filling);
+}
+function fillWindow(on) { cv.classList.toggle(FS_CLASS, on); syncFullscreenLayout(); }
 function isFullscreen() { return document.fullscreenElement === cv || cv.classList.contains(FS_CLASS); }
 function toggleFullscreen() {
   if (!fullscreenAllowed()) return;
   if (isFullscreen()) {
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    cv.classList.remove(FS_CLASS);
+    fillWindow(false);
   } else if (cv.requestFullscreen && document.fullscreenEnabled) {
     cv.requestFullscreen({ navigationUI: 'hide' }).then(() => {
       // Phones play best sideways; ignored where the browser does not allow it.
       try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch { /* no orientation lock */ }
-    }).catch(() => cv.classList.add(FS_CLASS));
-  } else cv.classList.add(FS_CLASS);
+    }).catch(() => fillWindow(true));
+  } else fillWindow(true);
   cv.focus();
 }
 for (const b of document.querySelectorAll('[data-game-fullscreen]')) b.addEventListener('click', toggleFullscreen);
 
 // Client coordinates to canvas coordinates, allowing for scaling and for the
 // letterbox bars of object-fit: contain in fullscreen.
+// Turned sideways (rotate(90deg) about its centre), the bounding box is the
+// rotated one: undo the turn first.
 function toGame(e) {
   const r = cv.getBoundingClientRect();
-  const s = Math.min(r.width / VW, r.height / VH) || 1;
-  return { x: (e.clientX - r.left - (r.width - VW * s) / 2) / s, y: (e.clientY - r.top - (r.height - VH * s) / 2) / s };
+  let x = e.clientX - r.left, y = e.clientY - r.top, w = r.width, h = r.height;
+  if (cv.classList.contains(ROT_CLASS)) {
+    const sx = x - w / 2, sy = y - h / 2;
+    [w, h] = [h, w];
+    x = sy + w / 2; y = -sx + h / 2;
+  }
+  const s = Math.min(w / VW, h / VH) || 1;
+  return { x: (x - (w - VW * s) / 2) / s, y: (y - (h - VH * s) / 2) / s };
 }
 const buttonAt = (p, holdOnly) => TOUCH_BUTTONS.find(b => (!holdOnly || b.hold) && b.visible() && Math.hypot(p.x - b.x, p.y - b.y) <= b.r * 1.25);
 const inRect = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
@@ -1261,6 +1283,7 @@ function drawTitle() {
   const bob = Math.sin(frame * 0.05) * 6;
   txt('PIEKOUR', VW / 2, 105 + bob, 92, 'center', '#ffd25a');
   txt('a pie-powered puzzle platformer', VW / 2, 172, 20, 'center', '#fff3d6');
+  txt('DEMO · 3 levels · the full game is coming soon', VW / 2, 202, 14, 'center', '#ffd25a');
   ctx.save(); ctx.translate(VW / 2 - 36 * 2, 285); ctx.scale(2, 2);
   drawPlayer({ x: cam + 12, y: -30, w: 24, h: 30, vx: 0, onGround: true, face: Math.sin(frame * 0.02) > 0 ? 1 : -1, anim: 0, sx: 1, sy: 1 + Math.sin(frame * 0.1) * 0.04 });
   ctx.restore();
@@ -1420,6 +1443,7 @@ function loop(now) {
   acc += Math.min(100, now - last); last = now;
   while (acc >= 1000 / 60) { update(); acc -= 1000 / 60; }
   render();
+  syncFullscreenLayout(); // follows the phone when it is turned
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

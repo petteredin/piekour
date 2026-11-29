@@ -29,6 +29,13 @@ export function loadGame(storage = {}, opts = {}) {
   const listeners = [];
   const handlers = {};
   const classes = new Set();
+  const htmlClasses = new Set();
+  const classList = (set) => ({
+    add: (c) => set.add(c),
+    remove: (c) => set.delete(c),
+    contains: (c) => set.has(c),
+    toggle: (c, on) => ((on ?? !set.has(c)) ? set.add(c) : set.delete(c)),
+  });
   const calls = [];
   const rect = opts.rect ?? { left: 0, top: 0, width: 960, height: 540 };
   const doc = {
@@ -48,12 +55,7 @@ export function loadGame(storage = {}, opts = {}) {
     },
     focus() {},
     getBoundingClientRect: () => rect,
-    classList: {
-      add: (c) => classes.add(c),
-      remove: (c) => classes.delete(c),
-      contains: (c) => classes.has(c),
-      toggle: (c, on) => ((on ?? !classes.has(c)) ? classes.add(c) : classes.delete(c)),
-    },
+    classList: classList(classes),
     dataset: opts.dataset ?? {},
     setPointerCapture() {},
   };
@@ -72,6 +74,7 @@ export function loadGame(storage = {}, opts = {}) {
   doc.getElementById = (id) => (id === 'game' ? canvas : null);
   doc.querySelectorAll = (sel) => (sel === '[data-game-fullscreen]' ? pageButtons : []);
   doc.addEventListener = () => {};
+  doc.documentElement = { classList: classList(htmlClasses) };
   const sandbox = {
     console: { log() {}, warn() {}, error: (...a) => errors.push(a.join(' ')) },
     document: doc,
@@ -82,6 +85,8 @@ export function loadGame(storage = {}, opts = {}) {
     addEventListener: (type) => listeners.push({ target: 'window', type }),
     requestAnimationFrame() {},
     performance: { now: () => 0 },
+    innerWidth: opts.viewport?.w ?? 1280,
+    innerHeight: opts.viewport?.h ?? 720,
   };
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
@@ -101,6 +106,7 @@ export function loadGame(storage = {}, opts = {}) {
     pointer,
     canvas,
     classes,
+    htmlClasses,
     calls,
     doc,
     pageButtons,
