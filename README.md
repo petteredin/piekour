@@ -85,5 +85,4 @@ npx tauri build --target universal-apple-darwin --bundles dmg
    release with `SHA256SUMS.txt`.
 3. Review the draft and publish it.
 
-`Cargo.lock` is not committed yet. CI uploads the one it resolves (artifact `cargo-lock-piekour`)
-so it can be committed after the first build.
+`src-tauri/Cargo.lock` is committed, so CI builds against the same crate versions every time.

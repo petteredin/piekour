@@ -103,14 +103,6 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 7
-      # Cargo.lock is not committed yet; keep the one CI resolved so it can be.
-      - if: matrix.name == 'macos'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cargo-lock-piekour
-          path: src-tauri/Cargo.lock
-          if-no-files-found: error
-          retention-days: 7
 
   release:
     name: Draft GitHub release
