@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Piekour app icon: a lattice pie on the blueberrypie. midnight tile. Rendered to
+       icon.png by scripts/build-icon.mjs, then `npx tauri icon icon-source/icon.png`. -->
+  <defs>
+    <clipPath id="filling"><ellipse cx="512" cy="470" rx="300" ry="190"/></clipPath>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="#272446"/>
+  <ellipse cx="512" cy="640" rx="330" ry="120" fill="#b8711f"/>
+  <path d="M182 520 L842 520 L760 720 L264 720 Z" fill="#e39a35" stroke="#b8711f" stroke-width="16" stroke-linejoin="round"/>
+  <g stroke="#b8711f" stroke-width="12" stroke-linecap="round">
+    <path d="M300 530 L330 712"/><path d="M406 530 L420 714"/><path d="M512 530 L512 716"/>
+    <path d="M618 530 L604 714"/><path d="M724 530 L694 712"/>
+  </g>
+  <ellipse cx="512" cy="480" rx="350" ry="225" fill="#f2ac40"/>
+  <ellipse cx="512" cy="470" rx="300" ry="190" fill="#5a1f8c"/>
+  <g clip-path="url(#filling)" stroke="#f7b649" stroke-width="44" stroke-linecap="round">
+    <path d="M150 300 L520 700"/><path d="M290 260 L660 660"/><path d="M430 220 L800 620"/><path d="M570 220 L900 560"/>
+    <path d="M874 300 L504 700"/><path d="M734 260 L364 660"/><path d="M594 220 L224 620"/><path d="M454 220 L124 560"/>
+  </g>
+  <circle cx="742" cy="280" r="96" fill="#2b3a9e"/>
+  <circle cx="732" cy="270" r="80" fill="#4359d1"/>
+  <circle cx="706" cy="244" r="24" fill="#c8d7ff" opacity="0.8"/>
+  <ellipse cx="790" cy="186" rx="46" ry="22" fill="#4caf50" transform="rotate(-28 790 186)"/>
+</svg>

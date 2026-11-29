@@ -1,0 +1,19 @@
+{
+  "name": "piekour",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Piekour, a pie-powered puzzle platformer by blueberrypie. Canvas game and Tauri desktop shell.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test 'tests/*.test.mjs'",
+    "prepare-frontend": "node scripts/prepare.mjs",
+    "tauri": "tauri",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}
