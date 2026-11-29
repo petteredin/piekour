@@ -33,7 +33,7 @@ const THEMES = [
   { base: '#7a2e24', speck: '#5e221b', top: '#c4593d', lip: '#d8724f', shine: '#f0a07a' },
 ];
 const CH1_ROOMS = [
-  { name: 'Crust Hollow', pal: 0, hint: 'Arrows / A D to move, Space to jump. Head right!', touchHint: 'Use the arrow buttons to move and the big button to jump. Head right!', map: [
+  { name: 'Crust Hollow', pal: 0, hint: 'Arrows / A D to move, Space to jump. Head right!', touchHint: 'Push the joystick to move and tap the big button to jump. Head right!', map: [
     '##########################',
     '#........................#',
     '#........................#',
@@ -387,7 +387,7 @@ cv.addEventListener('keydown', e => {
   keys[e.code] = true;
 });
 cv.addEventListener('keyup', e => { keys[e.code] = false; });
-cv.addEventListener('blur', () => { for (const k in keys) keys[k] = false; pointers.clear(); if (state === 'play') state = 'pause'; });
+cv.addEventListener('blur', () => { for (const k in keys) keys[k] = false; pointers.clear(); joy.id = null; joy.dx = 0; joy.dy = 0; if (state === 'play') state = 'pause'; });
 
 function onPress(code) {
   if (code === 'KeyM') { muted = !muted; return; }
@@ -426,8 +426,6 @@ const fullscreenAllowed = () => !(cv.dataset && cv.dataset.fullscreen === 'off')
 const inPlay = () => state === 'play' && touchMode;
 // hold: the key stays down while the finger is on the button.
 const TOUCH_BUTTONS = [
-  { id: 'left', x: 78, y: 466, r: 46, key: 'ArrowLeft', hold: true, visible: inPlay },
-  { id: 'right', x: 188, y: 466, r: 46, key: 'ArrowRight', hold: true, visible: inPlay },
   { id: 'use', x: 760, y: 488, r: 34, key: 'ArrowDown', hold: true, visible: inPlay },
   { id: 'jump', x: 874, y: 456, r: 54, key: 'Space', hold: true, visible: inPlay },
   { id: 'reset', x: 820, y: 64, r: 20, key: 'KeyR', visible: inPlay },
@@ -436,6 +434,29 @@ const TOUCH_BUTTONS = [
 ];
 const PAUSE_TITLE_BUTTON = { x: VW / 2 - 90, y: VH / 2 + 86, w: 180, h: 44 };
 const pointers = new Map(); // pointerId -> held key (or null)
+
+// The joystick: a fixed base bottom left. Pushing the knob sideways walks,
+// pushing it to the edge runs; up and down do nothing (jump and levers have
+// their own buttons). A touch anywhere in the lower left corner grabs it.
+const JOYSTICK = { x: 130, y: 432, r: 72 };
+const JOY_DEAD = 0.25, JOY_RUN = 0.8;
+const joy = { id: null, dx: 0, dy: 0 };
+const inJoystickZone = p => inPlay() && (Math.hypot(p.x - JOYSTICK.x, p.y - JOYSTICK.y) <= JOYSTICK.r * 1.4 || (p.x < 330 && p.y > 280));
+function setKey(code, on) { if (on && !keys[code]) onPress(code); keys[code] = on; }
+function steer(p) {
+  let dx = p.x - JOYSTICK.x, dy = p.y - JOYSTICK.y;
+  const d = Math.hypot(dx, dy);
+  if (d > JOYSTICK.r) { dx *= JOYSTICK.r / d; dy *= JOYSTICK.r / d; }
+  joy.dx = dx; joy.dy = dy;
+  const v = dx / JOYSTICK.r;
+  setKey('ArrowLeft', v < -JOY_DEAD);
+  setKey('ArrowRight', v > JOY_DEAD);
+  setKey('ShiftLeft', Math.abs(v) >= JOY_RUN);
+}
+function releaseJoystick() {
+  joy.id = null; joy.dx = 0; joy.dy = 0;
+  keys.ArrowLeft = false; keys.ArrowRight = false; keys.ShiftLeft = false;
+}
 
 function isFullscreen() { return document.fullscreenElement === cv || cv.classList.contains(FS_CLASS); }
 function toggleFullscreen() {
@@ -462,19 +483,8 @@ function toGame(e) {
 }
 const buttonAt = (p, holdOnly) => TOUCH_BUTTONS.find(b => (!holdOnly || b.hold) && b.visible() && Math.hypot(p.x - b.x, p.y - b.y) <= b.r * 1.25);
 const inRect = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
-// Double-tapping a direction runs (the touch version of holding Shift).
-let lastDirUp = { key: null, frame: -99 };
-const RUN_KEY = 'ShiftLeft';
-function keyDown(code) {
-  if (!keys[code]) onPress(code);
-  keys[code] = true;
-  if ((code === 'ArrowLeft' || code === 'ArrowRight') && lastDirUp.key === code && frame - lastDirUp.frame <= 18) keys[RUN_KEY] = true;
-}
-function keyUp(code) {
-  if (!code) return;
-  keys[code] = false;
-  if (code === 'ArrowLeft' || code === 'ArrowRight') { keys[RUN_KEY] = false; lastDirUp = { key: code, frame }; }
-}
+function keyDown(code) { if (!keys[code]) onPress(code); keys[code] = true; }
+function keyUp(code) { if (code) keys[code] = false; }
 
 function chapterCard(i) {
   const cw = 250, gap = 18, x0 = VW / 2 - (cw * 3 + gap * 2) / 2;
@@ -503,17 +513,22 @@ cv.addEventListener('pointerdown', e => {
   const p = toGame(e), b = buttonAt(p, false);
   if (b && b.action) { b.action(); return; }
   if (b) { if (b.hold) { pointers.set(e.pointerId, b.key); keyDown(b.key); } else onPress(b.key); return; }
+  if (joy.id === null && inJoystickZone(p)) { joy.id = e.pointerId; steer(p); return; }
   pointers.set(e.pointerId, null);
   onTap(p);
 });
 cv.addEventListener('pointermove', e => {
+  if (e.pointerId === joy.id) { steer(toGame(e)); return; }
   if (!pointers.has(e.pointerId)) return;
   const b = buttonAt(toGame(e), true), held = pointers.get(e.pointerId), next = b ? b.key : null;
   if (next === held) return;
   keyUp(held); pointers.set(e.pointerId, next);
   if (next) keyDown(next);
 });
-function pointerEnd(e) { keyUp(pointers.get(e.pointerId)); pointers.delete(e.pointerId); }
+function pointerEnd(e) {
+  if (e.pointerId === joy.id) { releaseJoystick(); return; }
+  keyUp(pointers.get(e.pointerId)); pointers.delete(e.pointerId);
+}
 cv.addEventListener('pointerup', pointerEnd);
 cv.addEventListener('pointercancel', pointerEnd);
 cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -1262,7 +1277,7 @@ function drawTitle() {
   });
   if (touchMode) {
     if (Math.floor(frame / 30) % 2 === 0) txt('Tap a chapter to play', VW / 2, 412, 18, 'center');
-    txt('Hold the arrow buttons to move, the big button to jump. Double-tap an arrow to run.', VW / 2, 450, 14, 'center', '#ffe7c4');
+    txt('Push the joystick to move (all the way to run), tap the big button to jump.', VW / 2, 450, 14, 'center', '#ffe7c4');
     txt('Turn your phone sideways. The corner button switches fullscreen.', VW / 2, 472, 14, 'center', '#ffe7c4');
     return;
   }
@@ -1351,7 +1366,26 @@ function renderScene() {
   }
 }
 
+function drawJoystick() {
+  const { x, y, r } = JOYSTICK, active = joy.id !== null;
+  ctx.globalAlpha = active ? 0.55 : 0.4;
+  ctx.fillStyle = '#1b1020'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.globalAlpha = 0.8; ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 2.5; ctx.stroke();
+  // faint run ring and side arrows
+  ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.arc(x, y, r * JOY_RUN, 0, 7); ctx.stroke();
+  ctx.globalAlpha = 0.7; ctx.fillStyle = '#fff3d6';
+  for (const sx of [-1, 1]) {
+    const ax = x + sx * (r - 12);
+    ctx.beginPath(); ctx.moveTo(ax + sx * 7, y); ctx.lineTo(ax - sx * 4, y - 9); ctx.lineTo(ax - sx * 4, y + 9); ctx.fill();
+  }
+  ctx.globalAlpha = active ? 1 : 0.85;
+  ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(x + joy.dx, y + joy.dy, 30, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#b8711f'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
 function drawControls() {
+  if (inPlay()) drawJoystick();
   for (const b of TOUCH_BUTTONS) {
     if (!b.visible()) continue;
     const down = b.key && keys[b.key];
@@ -1362,9 +1396,7 @@ function drawControls() {
     ctx.fillStyle = '#fff3d6'; ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     const { x, y } = b, u = b.r * 0.42;
     ctx.beginPath();
-    if (b.id === 'left') { ctx.moveTo(x + u * 0.7, y - u); ctx.lineTo(x - u, y); ctx.lineTo(x + u * 0.7, y + u); ctx.fill(); }
-    else if (b.id === 'right') { ctx.moveTo(x - u * 0.7, y - u); ctx.lineTo(x + u, y); ctx.lineTo(x - u * 0.7, y + u); ctx.fill(); }
-    else if (b.id === 'jump') { ctx.moveTo(x - u, y + u * 0.7); ctx.lineTo(x, y - u); ctx.lineTo(x + u, y + u * 0.7); ctx.fill(); }
+    if (b.id === 'jump') { ctx.moveTo(x - u, y + u * 0.7); ctx.lineTo(x, y - u); ctx.lineTo(x + u, y + u * 0.7); ctx.fill(); }
     else if (b.id === 'use') { ctx.moveTo(x - u, y - u * 0.6); ctx.lineTo(x + u, y - u * 0.6); ctx.lineTo(x, y + u); ctx.fill(); }
     else if (b.id === 'pause') { ctx.fillRect(x - u * 0.8, y - u, u * 0.55, u * 2); ctx.fillRect(x + u * 0.25, y - u, u * 0.55, u * 2); }
     else if (b.id === 'reset') { ctx.arc(x, y, u, -0.4, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y - u - 4); ctx.lineTo(x + 6, y - u); ctx.lineTo(x, y - u + 4); ctx.fill(); }
